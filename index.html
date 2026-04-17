@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sudoku Solver</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0a0c10;
+      --panel: #0f1318;
+      --border: #1e3a2f;
+      --accent: #00ff88;
+      --accent2: #00ccff;
+      --accent3: #ff4466;
+      --text: #c8d8c8;
+      --dim: #4a6a5a;
+      --cell-bg: #111a14;
+      --cell-given: #0d1f15;
+      --glow: 0 0 10px rgba(0, 255, 136, 0.3);
+      --glow2: 0 0 10px rgba(0, 204, 255, 0.3);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Share Tech Mono', monospace;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem;
+      background-image:
+        radial-gradient(ellipse at 20% 50%, rgba(0,255,136,0.04) 0%, transparent 60%),
+        radial-gradient(ellipse at 80% 20%, rgba(0,204,255,0.04) 0%, transparent 60%),
+        repeating-linear-gradient(0deg, transparent, transparent 39px, rgba(0,255,136,0.03) 40px),
+        repeating-linear-gradient(90deg, transparent, transparent 39px, rgba(0,255,136,0.03) 40px);
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 2.5rem;
+      animation: fadeDown 0.6s ease;
+    }
+
+    header h1 {
+      font-family: 'Orbitron', monospace;
+      font-weight: 900;
+      font-size: clamp(1.8rem, 5vw, 3rem);
+      letter-spacing: 0.15em;
+      color: var(--accent);
+      text-shadow: 0 0 20px rgba(0,255,136,0.5), 0 0 40px rgba(0,255,136,0.2);
+    }
+
+    header p {
+      color: var(--dim);
+      font-size: 0.8rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      margin-top: 0.5rem;
+    }
+
+    .container {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 2rem;
+      justify-content: center;
+      width: 100%;
+      max-width: 900px;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 1.5rem;
+      position: relative;
+      animation: fadeUp 0.5s ease;
+    }
+
+    .panel::before {
+      content: '';
+      position: absolute;
+      top: -1px; left: 10px; right: 10px; height: 2px;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    }
+
+    .panel-title {
+      font-family: 'Orbitron', monospace;
+      font-size: 0.65rem;
+      letter-spacing: 0.2em;
+      color: var(--accent);
+      text-transform: uppercase;
+      margin-bottom: 1rem;
+      opacity: 0.8;
+    }
+
+    /* SUDOKU GRID */
+    #sudoku-grid {
+      display: grid;
+      grid-template-columns: repeat(9, 1fr);
+      border: 2px solid var(--accent);
+      box-shadow: var(--glow), inset 0 0 30px rgba(0,0,0,0.5);
+    }
+
+    .sudoku-cell {
+      width: 44px;
+      height: 44px;
+      background: var(--cell-bg);
+      border: 1px solid #1a2e20;
+      text-align: center;
+      font-family: 'Orbitron', monospace;
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--accent2);
+      caret-color: var(--accent);
+      outline: none;
+      transition: background 0.15s, box-shadow 0.15s;
+      -moz-appearance: textfield;
+    }
+
+    .sudoku-cell::-webkit-outer-spin-button,
+    .sudoku-cell::-webkit-inner-spin-button { -webkit-appearance: none; }
+
+    .sudoku-cell:focus {
+      background: rgba(0,204,255,0.08);
+      box-shadow: inset 0 0 8px rgba(0,204,255,0.2);
+      color: #fff;
+      z-index: 1;
+    }
+
+    .sudoku-cell.given {
+      background: var(--cell-given);
+      color: var(--accent);
+      cursor: default;
+    }
+
+    .sudoku-cell.error {
+      background: rgba(255, 68, 102, 0.15);
+      color: var(--accent3);
+      box-shadow: inset 0 0 8px rgba(255,68,102,0.3);
+    }
+
+    /* Bold borders for 3x3 regions */
+    .sudoku-cell:nth-child(3n) { border-right: 2px solid var(--dim); }
+    .sudoku-cell:nth-child(9n) { border-right: none; }
+
+    .sudoku-cell:nth-child(n+19):nth-child(-n+27) { border-bottom: 2px solid var(--dim); }
+    .sudoku-cell:nth-child(n+46):nth-child(-n+54) { border-bottom: 2px solid var(--dim); }
+
+    /* CONTROLS */
+    .controls {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      flex: 1;
+      min-width: 220px;
+      max-width: 280px;
+    }
+
+    .btn {
+      font-family: 'Orbitron', monospace;
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      padding: 0.75rem 1.2rem;
+      border: 1px solid;
+      border-radius: 2px;
+      cursor: pointer;
+      transition: all 0.2s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .btn::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: currentColor;
+      opacity: 0;
+      transition: opacity 0.15s;
+    }
+
+    .btn:hover::after { opacity: 0.08; }
+    .btn:active::after { opacity: 0.15; }
+
+    .btn-solve {
+      background: rgba(0,255,136,0.1);
+      border-color: var(--accent);
+      color: var(--accent);
+      box-shadow: var(--glow);
+    }
+
+    .btn-check {
+      background: rgba(0,204,255,0.08);
+      border-color: var(--accent2);
+      color: var(--accent2);
+      box-shadow: var(--glow2);
+    }
+
+    .btn-clear {
+      background: rgba(255,68,102,0.08);
+      border-color: var(--accent3);
+      color: var(--accent3);
+    }
+
+    .btn-sample {
+      background: rgba(255,200,0,0.06);
+      border-color: #aa8800;
+      color: #ccaa00;
+      font-size: 0.6rem;
+    }
+
+    /* TEXT INPUT */
+    .input-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+    }
+
+    .input-group label {
+      font-size: 0.65rem;
+      letter-spacing: 0.15em;
+      color: var(--dim);
+      text-transform: uppercase;
+    }
+
+    .puzzle-input {
+      background: #0a0e0c;
+      border: 1px solid var(--border);
+      border-radius: 2px;
+      color: var(--text);
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.7rem;
+      padding: 0.5rem;
+      width: 100%;
+      word-break: break-all;
+      resize: vertical;
+      outline: none;
+      transition: border-color 0.2s;
+      min-height: 60px;
+    }
+
+    .puzzle-input:focus { border-color: var(--accent); }
+
+    /* STATUS */
+    #status {
+      font-size: 0.75rem;
+      padding: 0.6rem 0.8rem;
+      border-radius: 2px;
+      border-left: 3px solid transparent;
+      min-height: 2.5rem;
+      display: flex;
+      align-items: center;
+      transition: all 0.3s;
+      letter-spacing: 0.05em;
+    }
+
+    #status.success {
+      background: rgba(0,255,136,0.07);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    #status.error {
+      background: rgba(255,68,102,0.07);
+      border-color: var(--accent3);
+      color: var(--accent3);
+    }
+
+    #status.info {
+      background: rgba(0,204,255,0.07);
+      border-color: var(--accent2);
+      color: var(--accent2);
+    }
+
+    /* CHECK SECTION */
+    .check-section {
+      display: flex;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+    }
+
+    .mini-input {
+      background: #0a0e0c;
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.85rem;
+      padding: 0.4rem 0.5rem;
+      width: 70px;
+      text-align: center;
+      outline: none;
+      border-radius: 2px;
+      text-transform: uppercase;
+      transition: border-color 0.2s;
+    }
+
+    .mini-input:focus { border-color: var(--accent2); }
+
+    @keyframes fadeDown {
+      from { opacity: 0; transform: translateY(-20px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(20px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes solved {
+      0%   { box-shadow: 0 0 10px rgba(0,255,136,0.3); }
+      50%  { box-shadow: 0 0 30px rgba(0,255,136,0.7), 0 0 60px rgba(0,255,136,0.3); }
+      100% { box-shadow: 0 0 10px rgba(0,255,136,0.3); }
+    }
+
+    .solved-pulse { animation: solved 1s ease 3; }
+
+    footer {
+      margin-top: 3rem;
+      color: var(--dim);
+      font-size: 0.65rem;
+      letter-spacing: 0.15em;
+      text-align: center;
+    }
+
+    @media (max-width: 560px) {
+      .sudoku-cell { width: 34px; height: 34px; font-size: 0.85rem; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>SUDOKU//SOLVER</h1>
+  <p>Neural Logic Engine v1.0</p>
+</header>
+
+<div class="container">
+  <!-- GRID PANEL -->
+  <div class="panel">
+    <div class="panel-title">// Grid Interface</div>
+    <div id="sudoku-grid"></div>
+  </div>
+
+  <!-- CONTROLS PANEL -->
+  <div class="controls">
+    <div class="panel" style="flex:1">
+      <div class="panel-title">// Operations</div>
+
+      <div style="display:flex;flex-direction:column;gap:0.8rem;">
+        <button class="btn btn-solve" onclick="solvePuzzle()">⚡ Solve Puzzle</button>
+        <button class="btn btn-clear" onclick="clearGrid()">✕ Clear Grid</button>
+        <button class="btn btn-sample" onclick="loadSample()">↓ Load Sample</button>
+      </div>
+
+      <hr style="border-color:#1e3a2f;margin:1rem 0" />
+
+      <div class="panel-title">// Check Placement</div>
+      <div class="input-group" style="margin-bottom:0.6rem">
+        <label>Coordinate (e.g. A5)</label>
+        <div class="check-section">
+          <input class="mini-input" id="coord" placeholder="A1" maxlength="2" />
+          <input class="mini-input" id="val" placeholder="7" maxlength="1" style="width:55px" />
+          <button class="btn btn-check" style="flex:1;padding:0.4rem" onclick="checkPlacement()">Check</button>
+        </div>
+      </div>
+
+      <hr style="border-color:#1e3a2f;margin:1rem 0" />
+
+      <div class="input-group">
+        <label>Puzzle String (81 chars)</label>
+        <textarea class="puzzle-input" id="puzzle-string" placeholder="Enter puzzle string..." rows="3"></textarea>
+        <button class="btn btn-solve" style="margin-top:0.4rem;font-size:0.6rem" onclick="loadFromString()">Load String → Grid</button>
+      </div>
+
+      <div id="status" class="info" style="margin-top:0.8rem">Ready. Load a puzzle or enter values.</div>
+    </div>
+  </div>
+</div>
+
+<footer>PRESS [SOLVE] TO ENGAGE BACKTRACKING ALGORITHM</footer>
+
+<script>
+  const ROWS = 'ABCDEFGHI';
+  let givenCells = new Set();
+
+  // Build the 9x9 grid
+  const grid = document.getElementById('sudoku-grid');
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) {
+      const cell = document.createElement('input');
+      cell.type = 'text';
+      cell.maxLength = 1;
+      cell.className = 'sudoku-cell';
+      cell.dataset.row = r;
+      cell.dataset.col = c;
+      cell.id = `cell-${r}-${c}`;
+      cell.addEventListener('input', (e) => {
+        const v = e.target.value;
+        if (!/^[1-9]$/.test(v)) e.target.value = '';
+        syncToString();
+      });
+      cell.addEventListener('keydown', (e) => {
+        if (e.key === 'Backspace' || e.key === 'Delete') {
+          e.target.value = '';
+          syncToString();
+        }
+        // Arrow key navigation
+        const dirs = { ArrowUp: [-1,0], ArrowDown: [1,0], ArrowLeft: [0,-1], ArrowRight: [0,1] };
+        if (dirs[e.key]) {
+          e.preventDefault();
+          const nr = +cell.dataset.row + dirs[e.key][0];
+          const nc = +cell.dataset.col + dirs[e.key][1];
+          const next = document.getElementById(`cell-${nr}-${nc}`);
+          if (next) next.focus();
+        }
+      });
+      grid.appendChild(cell);
+    }
+  }
+
+  function getCell(r, c) {
+    return document.getElementById(`cell-${r}-${c}`);
+  }
+
+  function getPuzzleString() {
+    let s = '';
+    for (let r = 0; r < 9; r++)
+      for (let c = 0; c < 9; c++)
+        s += getCell(r, c).value || '.';
+    return s;
+  }
+
+  function syncToString() {
+    document.getElementById('puzzle-string').value = getPuzzleString();
+  }
+
+  function loadPuzzleString(str) {
+    givenCells.clear();
+    clearErrors();
+    for (let r = 0; r < 9; r++) {
+      for (let c = 0; c < 9; c++) {
+        const ch = str[r * 9 + c];
+        const cell = getCell(r, c);
+        if (ch && ch !== '.') {
+          cell.value = ch;
+          cell.classList.add('given');
+          cell.readOnly = true;
+          givenCells.add(`${r}-${c}`);
+        } else {
+          cell.value = '';
+          cell.classList.remove('given');
+          cell.readOnly = false;
+        }
+      }
+    }
+    document.getElementById('puzzle-string').value = str;
+  }
+
+  function loadFromString() {
+    const str = document.getElementById('puzzle-string').value.trim();
+    if (str.length !== 81 || /[^1-9.]/.test(str)) {
+      setStatus('Invalid puzzle string (must be 81 chars, 1-9 or .)', 'error');
+      return;
+    }
+    loadPuzzleString(str);
+    setStatus('Puzzle loaded from string.', 'info');
+  }
+
+  const samples = [
+    '1.5..2.84..63.12.7.2..5.....9..1....8.2.3674.3.7.2..9.47...8..1..16....926914.37.',
+    '5..91372.3...8.5.9.9.25..8.68.47.23...95..46.7.4.....5.2.......4..8916..85.72...3',
+    '..839.7.575.....964..1.......16.29846.9.312.7..754.....62..5.78.8...3.2...492...1',
+  ];
+  let sampleIdx = 0;
+
+  function loadSample() {
+    loadPuzzleString(samples[sampleIdx % samples.length]);
+    sampleIdx++;
+    setStatus('Sample puzzle loaded. Press Solve!', 'info');
+  }
+
+  function clearGrid() {
+    givenCells.clear();
+    clearErrors();
+    for (let r = 0; r < 9; r++) {
+      for (let c = 0; c < 9; c++) {
+        const cell = getCell(r, c);
+        cell.value = '';
+        cell.classList.remove('given');
+        cell.readOnly = false;
+      }
+    }
+    document.getElementById('puzzle-string').value = '';
+    setStatus('Grid cleared.', 'info');
+  }
+
+  function clearErrors() {
+    document.querySelectorAll('.sudoku-cell.error').forEach(c => c.classList.remove('error'));
+  }
+
+  function setStatus(msg, type = 'info') {
+    const s = document.getElementById('status');
+    s.textContent = msg;
+    s.className = type;
+  }
+
+  async function solvePuzzle() {
+    const puzzle = getPuzzleString();
+    setStatus('Solving...', 'info');
+    try {
+      const res = await fetch('/api/solve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ puzzle })
+      });
+      const data = await res.json();
+      if (data.error) {
+        setStatus('✕ ' + data.error, 'error');
+      } else {
+        // Animate solution in
+        for (let r = 0; r < 9; r++) {
+          for (let c = 0; c < 9; c++) {
+            const cell = getCell(r, c);
+            const ch = data.solution[r * 9 + c];
+            if (!givenCells.has(`${r}-${c}`)) {
+              cell.value = ch;
+              cell.style.transition = `color ${0.02 * (r * 9 + c)}s`;
+            }
+          }
+        }
+        syncToString();
+        grid.classList.add('solved-pulse');
+        setTimeout(() => grid.classList.remove('solved-pulse'), 3000);
+        setStatus('✓ Puzzle solved!', 'success');
+      }
+    } catch (e) {
+      setStatus('Network error. Is the server running?', 'error');
+    }
+  }
+
+  async function checkPlacement() {
+    const puzzle = getPuzzleString();
+    const coordinate = document.getElementById('coord').value.trim().toUpperCase();
+    const value = document.getElementById('val').value.trim();
+
+    if (!coordinate || !value) {
+      setStatus('Enter coordinate and value to check.', 'error');
+      return;
+    }
+
+    try {
+      const res = await fetch('/api/check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ puzzle, coordinate, value })
+      });
+      const data = await res.json();
+
+      if (data.error) {
+        setStatus('✕ ' + data.error, 'error');
+      } else if (data.valid) {
+        setStatus(`✓ ${coordinate}=${value} is valid placement.`, 'success');
+      } else {
+        setStatus(`✕ Conflicts: ${data.conflict.join(', ')}`, 'error');
+      }
+    } catch (e) {
+      setStatus('Network error.', 'error');
+    }
+  }
+
+  // Load a sample on start
+  loadSample();
+</script>
+</body>
+</html>
